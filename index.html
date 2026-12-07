@@ -27,15 +27,7 @@
   .btn-print{background:#FFD93D}
   .btn-dl{background:#6BCB77;color:#fff}
   .btn-all{width:100%;background:#FF6B6B;color:#fff;border:0;border-radius:999px;padding:14px;font-size:17px;font-weight:700;cursor:pointer;margin:14px 0}
-  /* 打印時只印選中嗰張 */
-  #printArea{display:none}
-  @media print{
-    body{background:#fff;padding:0}
-    .header,.container,.btn-all{display:none !important}
-    #printArea{display:block !important}
-    #printArea img{width:100%;height:auto;max-height:297mm;object-fit:contain}
-    @page{size:A4 portrait;margin:0}
-  }
+  #status{text-align:center;color:#666;font-size:14px;margin:8px 0;min-height:20px}
 </style>
 </head>
 <body>
@@ -47,8 +39,9 @@
 <div class="container">
   <div class="notice">
     <b>點用？</b><br>
-    1. 㩒「🖨️ 打印」會自動轉 A4，㩒「⬇️ 下載」會下載返嗰張圖<br>
-    2. 㩒「🖨️ 一次過打印全部 18 張」會逐張出，家長可以一次過印成套
+    1. 㩒「🖨️ 打印」會開新視窗，等圖 load 完先自動彈打印，唔會印白紙<br>
+    2. 㩒「⬇️ 下載」會下載返嗰張圖<br>
+    3. 㩒「🖨️ 一次過打印全部 18 張」會開一個視窗，入面有 18 頁，每頁一張，一次過印晒
   </div>
 
   <div class="tabs" id="tabs">
@@ -59,30 +52,25 @@
   </div>
 
   <button class="btn-all" onclick="printAll()">🖨️ 一次過打印全部 18 張</button>
+  <div id="status"></div>
 
   <div class="grid" id="grid"></div>
- 
 </div>
-
-<div id="printArea"><img id="printImg" src=""></div>
 
 <script>
 const DATA = [
-  // 動物
   {w:'貓', jyut:'maau1', file:'CN-貓.jpg', cat:'animal', desc:'貓貓'},
   {w:'狗', jyut:'gau2', file:'CN-狗.jpg', cat:'animal', desc:'狗狗'},
   {w:'兔', jyut:'tou3', file:'CN-兔.jpg', cat:'animal', desc:'兔兔'},
   {w:'豬', jyut:'zyu1', file:'CN-豬.jpg', cat:'animal', desc:'豬豬 - 正字 豬'},
   {w:'虎', jyut:'fu2', file:'CN-虎.jpg', cat:'animal', desc:'老虎'},
   {w:'獅', jyut:'si1', file:'CN-獅.jpg', cat:'animal', desc:'獅子 - 正字 獅'},
-  // 生果
   {w:'蘋果', jyut:'ping4 gwo2', file:'CN-蘋果.jpg', cat:'fruit', desc:'蘋果 - 正字 蘋果'},
   {w:'橙', jyut:'caang2', file:'CN-橙.jpg', cat:'fruit', desc:'橙'},
   {w:'提子', jyut:'tai4 zi2', file:'CN-提子.jpg', cat:'fruit', desc:'提子'},
   {w:'香蕉', jyut:'hoeng1 ziu1', file:'CN-香蕉.jpg', cat:'fruit', desc:'香蕉'},
   {w:'西瓜', jyut:'sai1 gwaa1', file:'CN-西瓜.jpg', cat:'fruit', desc:'西瓜'},
   {w:'士多啤梨', jyut:'si6 do1 be1 lei2', file:'CN-士多啤梨.jpg', cat:'fruit', desc:'士多啤梨'},
-  // 顏色 + 數字
   {w:'紅色', jyut:'hung4 sik1', file:'CN-紅色.jpg', cat:'color', desc:'紅色 - 正字 紅色'},
   {w:'黃色', jyut:'wong4 sik1', file:'CN-黃色.jpg', cat:'color', desc:'黃色 - 正字 黃色'},
   {w:'藍色', jyut:'laam4 sik1', file:'CN-藍色.jpg', cat:'color', desc:'藍色 - 正字 藍色'},
@@ -95,7 +83,7 @@ let currentFilter = 'all';
 
 function render(){
   const list = DATA.filter(d => currentFilter==='all' || d.cat===currentFilter);
-  document.getElementById('grid').innerHTML = list.map((d,i)=>`
+  document.getElementById('grid').innerHTML = list.map(d=>`
     <div class="card">
       <img src="${d.file}" onerror="this.src='https://via.placeholder.com/400x550?text=${d.w}'" onclick="printOne('${d.file}')">
       <div class="card-body">
@@ -116,9 +104,51 @@ function filterCat(cat, el){
   render();
 }
 
+// 核心修復：開新視窗，等圖 load 完先 print
+function openPrintWindow(files){
+  const win = window.open('', '_blank');
+  if(!win){
+    alert('瀏覽器 block 咗彈出視窗，請㩒「允許彈出式視窗」再試一次');
+    return;
+  }
+  const imgs = files.map((f,i)=>`<div class="page"><img src="${f}" alt="worksheet ${i+1}"></div>`).join('');
+  win.document.write(`
+    <!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>打印工作紙</title>
+    <style>
+      *{margin:0;padding:0}
+      @page{size:A4 portrait;margin:0}
+      .page{width:210mm;height:297mm;page-break-after:always;break-after:page;display:flex;align-items:center;justify-content:center}
+      .page:last-child{page-break-after:auto}
+      .page img{width:210mm;height:297mm;object-fit:contain}
+      @media print{.page{margin:0}}
+    </style></head>
+    <body>${imgs}
+    <script>
+      let loaded = 0;
+      const imgs = document.querySelectorAll('img');
+      function check(){ loaded++; if(loaded >= imgs.length){ setTimeout(()=>window.print(), 300); } }
+      imgs.forEach(img=>{
+        if(img.complete) check();
+        else { img.onload = check; img.onerror = check; }
+      });
+      if(imgs.length===0) window.print();
+    <\/script>
+    </body></html>
+  `);
+  win.document.close();
+}
+
 function printOne(file){
-  document.getElementById('printImg').src = file;
-  setTimeout(()=>window.print(), 300);
+  document.getElementById('status').textContent = '準備緊打印，請等圖 load 完...';
+  openPrintWindow([file]);
+  setTimeout(()=>document.getElementById('status').textContent='', 3000);
+}
+
+function printAll(){
+  const list = DATA.filter(d => currentFilter==='all' || d.cat===currentFilter);
+  document.getElementById('status').textContent = '準備緊打印 ' + list.length + ' 張，請等圖 load 完...';
+  openPrintWindow(list.map(d=>d.file));
+  setTimeout(()=>document.getElementById('status').textContent='', 3000);
 }
 
 function downloadOne(file, name){
@@ -128,23 +158,6 @@ function downloadOne(file, name){
   document.body.appendChild(a);
   a.click();
   a.remove();
-}
-
-function printAll(){
-  // 逐張印：先開第一張，印完再問印下一張，唔會一次過彈 18 次咁亂
-  let idx = 0;
-  function next(){
-    if(idx >= DATA.length) return;
-    document.getElementById('printImg').src = DATA[idx].file;
-    setTimeout(()=>{
-      if(confirm('而家印緊第 ' + (idx+1) + ' / 18 張：' + DATA[idx].w + '，㩒確定打印，㩒取消就停。')){
-        window.print();
-        idx++;
-        setTimeout(next, 500);
-      }
-    }, 300);
-  }
-  next();
 }
 
 render();
